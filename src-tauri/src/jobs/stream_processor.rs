@@ -275,10 +275,50 @@ impl StreamProcessorHandle {
             ("stderr".to_string(), None)
         };
 
-        // Check for Claude session info
+        // Capture pi session id (and legacy Claude session info) for recovery/debug
         if source == "stdout" {
             if let Ok(json) = serde_json::from_str::<serde_json::Value>(&line) {
-                if json.get("type").and_then(|t| t.as_str()) == Some("system")
+                let event_type = json.get("type").and_then(|t| t.as_str()).unwrap_or("");
+
+                // pi --mode json session header: {"type":"session","id":"...",...}
+                if event_type == "session" {
+                    let session_id = json.get("id").and_then(|s| s.as_str()).unwrap_or("");
+                    if !session_id.is_empty() {
+                        if let Ok(conn) = self.db_conn.lock() {
+                            let _ = crate::db::update_job_claude_session(
+                                &conn,
+                                &self.job_id,
+                                session_id,
+                                "",
+                            );
+                        }
+                    }
+                }
+
+                // Capture model from first assistant message_update partial, if present
+                if event_type == "message_update" {
+                    if let Some(model) = json
+                        .pointer("/assistantMessageEvent/partial/model")
+                        .and_then(|m| m.as_str())
+                    {
+                        if let Ok(conn) = self.db_conn.lock() {
+                            // Keep existing session id; only refresh model when we have one
+                            let existing = crate::db::get_job(&conn, &self.job_id)
+                                .ok()
+                                .flatten()
+                                .and_then(|j| j.claude_session_id)
+                                .unwrap_or_default();
+                            if !existing.is_empty() {
+                                let _ = crate::db::update_job_claude_session(
+                                    &conn, &self.job_id, &existing, model,
+                                );
+                            }
+                        }
+                    }
+                }
+
+                // Legacy Claude Code stream-json init event
+                if event_type == "system"
                     && json.get("subtype").and_then(|t| t.as_str()) == Some("init")
                 {
                     let session_id = json
@@ -366,7 +406,7 @@ impl StreamProcessorHandle {
     }
 }
 
-/// Parse the log type and tool name from a Claude stream-json line
+/// Parse the log type and tool name from a pi JSONL event (or legacy Claude stream-json)
 fn parse_stream_json_type(line: &str) -> (String, Option<String>) {
     if let Ok(json) = serde_json::from_str::<serde_json::Value>(line) {
         let event_type = json
@@ -375,6 +415,27 @@ fn parse_stream_json_type(line: &str) -> (String, Option<String>) {
             .unwrap_or("unknown");
 
         let log_type = match event_type {
+            // pi agent harness events
+            "session" => "system",
+            "agent_start" | "turn_start" => "progress",
+            "agent_end" | "turn_end" => "info",
+            "message_start" | "message_update" | "message_end" => "assistant",
+            "tool_execution_start" => "tool_use",
+            "tool_execution_update" => "progress",
+            "tool_execution_end" => {
+                if json
+                    .get("isError")
+                    .and_then(|e| e.as_bool())
+                    .unwrap_or(false)
+                {
+                    "error"
+                } else {
+                    "tool_result"
+                }
+            }
+            "compaction_start" | "auto_retry_start" => "progress",
+            "compaction_end" | "auto_retry_end" | "queue_update" => "info",
+            // legacy Claude Code stream-json
             "system" => "system",
             "assistant" => "assistant",
             "user" => "tool_result",
@@ -394,15 +455,27 @@ fn parse_stream_json_type(line: &str) -> (String, Option<String>) {
             _ => "info",
         };
 
-        // Extract tool name for tool_use events
-        let tool_name = if event_type == "assistant" {
+        // Extract tool name for tool events
+        let tool_name = if event_type == "tool_execution_start"
+            || event_type == "tool_execution_end"
+            || event_type == "tool_execution_update"
+        {
+            json.get("toolName")
+                .and_then(|n| n.as_str())
+                .map(String::from)
+        } else if event_type == "message_update" {
+            json.pointer("/assistantMessageEvent/toolCall/name")
+                .and_then(|n| n.as_str())
+                .map(String::from)
+        } else if event_type == "assistant" {
             json.get("message")
                 .and_then(|m| m.get("content"))
                 .and_then(|c| c.as_array())
                 .and_then(|arr| {
                     arr.iter()
                         .find(|block| {
-                            block.get("type").and_then(|t| t.as_str()) == Some("tool_use")
+                            let t = block.get("type").and_then(|t| t.as_str());
+                            t == Some("tool_use") || t == Some("toolCall")
                         })
                         .and_then(|block| block.get("name").and_then(|n| n.as_str()))
                         .map(String::from)
@@ -427,7 +500,23 @@ mod tests {
     use super::parse_stream_json_type;
 
     #[test]
-    fn classifies_claude_tool_commands() {
+    fn classifies_pi_tool_execution() {
+        let line = r#"{"type":"tool_execution_start","toolCallId":"tool-1","toolName":"bash","args":{"command":"ls"}}"#;
+
+        assert_eq!(
+            parse_stream_json_type(line),
+            ("tool_use".to_string(), Some("bash".to_string()))
+        );
+    }
+
+    #[test]
+    fn classifies_pi_session_header() {
+        let line = r#"{"type":"session","version":3,"id":"abc"}"#;
+        assert_eq!(parse_stream_json_type(line), ("system".to_string(), None));
+    }
+
+    #[test]
+    fn classifies_legacy_claude_tool_commands() {
         let line = r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"mcp__claude-in-chrome__get_page_text","input":{"tabId":42}}]}}"#;
 
         assert_eq!(

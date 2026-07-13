@@ -20,7 +20,7 @@ import {
 } from "@tabler/icons-react";
 
 // ============================================
-// Research Status (Claude CLI agent state)
+// Research Status (pi agent harness state)
 // ============================================
 
 export type ResearchStatusType = "pending" | "in_progress" | "completed" | "failed";

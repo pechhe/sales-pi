@@ -235,7 +235,9 @@ export interface Job {
   startedAt: number | null;
   completedAt: number | null;
   pid: number | null;
+  /** Agent session id (column name retained as claude_session_id for DB compat) */
   claudeSessionId: string | null;
+  /** Model used for the job (column name retained as claude_model for DB compat) */
   claudeModel: string | null;
   lastEventIndex: number;
   // Stream statistics

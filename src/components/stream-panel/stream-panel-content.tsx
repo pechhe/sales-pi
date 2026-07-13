@@ -2,7 +2,7 @@
 
 import { memo } from "react";
 import { useActiveTabLogs } from "@/lib/hooks/use-active-tab-logs";
-import { ClientLogEntry, LogEntryType } from "@/lib/types/claude";
+import { ClientLogEntry, LogEntryType } from "@/lib/types/agent-stream";
 import { cn } from "@/lib/utils";
 import {
   IconSettings,

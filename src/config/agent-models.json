@@ -24,6 +24,18 @@
       "label": "Claude Haiku 4.5",
       "icon": "lightning",
       "description": "Fastest model for lightweight tasks"
+    },
+    {
+      "value": "openai/gpt-5.2",
+      "label": "GPT-5.2",
+      "icon": "brain",
+      "description": "OpenAI frontier model via pi"
+    },
+    {
+      "value": "google/gemini-3-flash",
+      "label": "Gemini 3 Flash",
+      "icon": "lightning",
+      "description": "Fast Google model via pi"
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { useStreamPanelStore } from "@/lib/store/stream-panel-store";
 import { parseStreamJsonEvent } from "@/lib/stream/stream-parser";
 import type { StreamEvent } from "@/lib/tauri/types";
-import type { ClientLogEntry } from "@/lib/types/claude";
+import type { ClientLogEntry } from "@/lib/types/agent-stream";
 
 let eventCounter = 0;
 

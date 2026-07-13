@@ -14,10 +14,9 @@ import {
   useSettingsStore,
   MODEL_OPTIONS,
   DEFAULT_MODEL,
-  ClaudeModel,
 } from "@/lib/store/settings-store";
 
-const ModelIcon = ({ model, className }: { model: ClaudeModel; className?: string }) => {
+const ModelIcon = ({ model, className }: { model: string; className?: string }) => {
   if (MODEL_OPTIONS.find((option) => option.value === model)?.icon === "brain") {
     return <IconBrain className={className} />;
   }
@@ -65,10 +64,10 @@ export function ModelSelector() {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
-        <DropdownMenuLabel>Claude Model</DropdownMenuLabel>
+        <DropdownMenuLabel>Agent Model</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={selectedModel}
-          onValueChange={(value) => !isUpdatingModel && setSelectedModel(value as ClaudeModel)}
+          onValueChange={(value) => !isUpdatingModel && setSelectedModel(value)}
         >
           {MODEL_OPTIONS.map((option) => (
             <DropdownMenuRadioItem

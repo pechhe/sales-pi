@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { ClientLogEntry } from "@/lib/types/claude";
+import { ClientLogEntry } from "@/lib/types/agent-stream";
 
 export type StreamTabType = "company" | "person" | "conversation" | "scoring";
 

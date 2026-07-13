@@ -19,7 +19,7 @@ pub fn update_settings(
     use_chrome: bool,
 ) -> Result<(), String> {
     if !crate::model_config::is_supported_model(&model) {
-        return Err(format!("Unsupported Claude model: {model}"));
+        return Err(format!("Unsupported agent model: {model}"));
     }
 
     eprintln!(

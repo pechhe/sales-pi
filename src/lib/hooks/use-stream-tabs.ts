@@ -5,7 +5,7 @@ import { getJobLogs } from "@/lib/tauri/commands";
 import { parseJobLogs } from "@/lib/stream/job-log-parser";
 import type { StreamTabType } from "@/lib/store/stream-panel-store";
 import type { Job, JobType, JobStatus } from "@/lib/tauri/types";
-import type { ClientLogEntry } from "@/lib/types/claude";
+import type { ClientLogEntry } from "@/lib/types/agent-stream";
 
 // Tab representation for the stream panel UI
 export interface StreamTab {

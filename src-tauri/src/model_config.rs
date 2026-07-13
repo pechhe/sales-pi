@@ -16,8 +16,8 @@ struct ModelOption {
 fn config() -> &'static ModelConfig {
     static CONFIG: OnceLock<ModelConfig> = OnceLock::new();
     CONFIG.get_or_init(|| {
-        serde_json::from_str(include_str!("../../src/config/claude-models.json"))
-            .expect("embedded Claude model configuration must be valid")
+        serde_json::from_str(include_str!("../../src/config/agent-models.json"))
+            .expect("embedded agent model configuration must be valid")
     })
 }
 

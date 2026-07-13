@@ -1,34 +1,37 @@
 import { create } from "zustand";
 import { toast } from "sonner";
 import { getSettings, updateSettings as updateSettingsCmd } from "@/lib/tauri/commands";
-import modelConfig from "@/config/claude-models.json";
+import modelConfig from "@/config/agent-models.json";
 
-export type ClaudeModel =
-  "claude-fable-5" | "claude-opus-4-8" | "claude-sonnet-5" | "claude-haiku-4-5";
+export type AgentModel = string;
 
 export interface ModelOption {
-  value: ClaudeModel;
+  value: string;
   label: string;
   icon: "brain" | "lightning";
   description: string;
 }
 
 export const MODEL_OPTIONS = modelConfig.models as ModelOption[];
-export const DEFAULT_MODEL = modelConfig.defaultModel as ClaudeModel;
+export const DEFAULT_MODEL = modelConfig.defaultModel as string;
 
-export function isClaudeModel(value: string): value is ClaudeModel {
+export function isAgentModel(value: string): boolean {
   return MODEL_OPTIONS.some((model) => model.value === value);
 }
 
+// Back-compat aliases
+export type ClaudeModel = AgentModel;
+export const isClaudeModel = isAgentModel;
+
 interface SettingsState {
-  selectedModel: ClaudeModel;
+  selectedModel: string;
   useChrome: boolean;
   isLoading: boolean;
   isInitialized: boolean;
   isUpdatingModel: boolean;
   isUpdatingChrome: boolean;
   loadSettings: () => Promise<void>;
-  setSelectedModel: (model: ClaudeModel) => Promise<void>;
+  setSelectedModel: (model: string) => Promise<void>;
   setUseChrome: (useChrome: boolean) => Promise<void>;
 }
 
@@ -47,7 +50,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     try {
       const settings = await getSettings();
       set({
-        selectedModel: isClaudeModel(settings.model) ? settings.model : DEFAULT_MODEL,
+        selectedModel: isAgentModel(settings.model) ? settings.model : DEFAULT_MODEL,
         useChrome: settings.useChrome,
         isInitialized: true,
       });
@@ -59,29 +62,21 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
     }
   },
 
-  setSelectedModel: async (model: ClaudeModel) => {
+  setSelectedModel: async (model: string) => {
     const { useChrome, selectedModel: previousModel } = get();
 
-    // Pessimistic update: set loading state first
     set({ isUpdatingModel: true });
 
     try {
-      // Wait for backend to confirm the update
       await updateSettingsCmd(model, useChrome);
-
-      // Only update UI state after successful backend update
       set({ selectedModel: model });
 
-      // Show success feedback
       const modelLabel = MODEL_OPTIONS.find((m) => m.value === model)?.label || model;
       toast.success(`Model updated to ${modelLabel}`);
     } catch (error) {
       console.error("Failed to update model setting:", error);
-
-      // Revert to previous model on error
       set({ selectedModel: previousModel });
 
-      // Show error with retry option
       toast.error("Failed to update model", {
         description: "The model selection could not be saved.",
         action: {
@@ -97,26 +92,17 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setUseChrome: async (useChrome: boolean) => {
     const { selectedModel, useChrome: previousUseChrome } = get();
 
-    // Pessimistic update: set loading state first
     set({ isUpdatingChrome: true });
 
     try {
-      // Wait for backend to confirm the update
       await updateSettingsCmd(selectedModel, useChrome);
-
-      // Only update UI state after successful backend update
       set({ useChrome });
-
-      // Show success feedback
-      toast.success(`Browser integration ${useChrome ? "enabled" : "disabled"}`);
+      toast.success(`Browser tools ${useChrome ? "enabled" : "disabled"}`);
     } catch (error) {
       console.error("Failed to update useChrome setting:", error);
-
-      // Revert to previous value on error
       set({ useChrome: previousUseChrome });
 
-      // Show error with retry option
-      toast.error("Failed to update browser integration", {
+      toast.error("Failed to update browser tools setting", {
         description: "The setting could not be saved.",
         action: {
           label: "Retry",

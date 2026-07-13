@@ -1,5 +1,5 @@
 import type { JobLog } from "@/lib/tauri/types";
-import type { ClientLogEntry } from "@/lib/types/claude";
+import type { ClientLogEntry } from "@/lib/types/agent-stream";
 import { parseStreamJsonEvent, parseRawOutput } from "./stream-parser";
 
 /**
@@ -9,7 +9,7 @@ import { parseStreamJsonEvent, parseRawOutput } from "./stream-parser";
 function parseJobLog(log: JobLog): ClientLogEntry[] {
   const content = log.content;
 
-  // Try parsing as JSON first (Claude stream-json format)
+  // Try parsing as JSON first (pi --mode json, or legacy Claude stream-json)
   if (content.startsWith("{")) {
     const entries = parseStreamJsonEvent(content);
     return entries.map((entry, idx) => ({

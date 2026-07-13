@@ -1,16 +1,18 @@
 import { describe, expect, test } from "bun:test";
 
-import modelConfig from "./claude-models.json";
+import modelConfig from "./agent-models.json";
 
 const EXPECTED_SUPPORTED_MODELS = [
   "claude-fable-5",
   "claude-opus-4-8",
   "claude-sonnet-5",
   "claude-haiku-4-5",
+  "openai/gpt-5.2",
+  "google/gemini-3-flash",
 ];
 
-describe("Claude model configuration", () => {
-  test("contains every generally available Claude model", () => {
+describe("Agent model configuration", () => {
+  test("contains every supported model id", () => {
     expect(modelConfig.models.map((model) => model.value)).toEqual(EXPECTED_SUPPORTED_MODELS);
   });
 

@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useStreamPanelStore } from "@/lib/store/stream-panel-store";
 import { useShallow } from "zustand/react/shallow";
 import { useJob } from "@/lib/query/use-job-query";
-import type { ClientLogEntry } from "@/lib/types/claude";
+import type { ClientLogEntry } from "@/lib/types/agent-stream";
 import type { JobStatus } from "@/lib/tauri/types";
 
 const EMPTY_LOGS: ClientLogEntry[] = [];

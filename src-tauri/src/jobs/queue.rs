@@ -243,6 +243,7 @@ impl JobQueue {
     /// Now also persists job state and logs to the database using StreamProcessor and CompletionHandler
     ///
     /// Settings (model, use_chrome) are read from the database at job execution time.
+    /// Jobs are executed via the pi agent harness (`pi --mode json -p ...`).
     ///
     /// If `entity_context` is provided, the entity's status will be reset on:
     /// - Queue timeout (semaphore acquisition fails after 30s)
@@ -440,41 +441,50 @@ impl JobQueue {
                 timestamp: chrono::Utc::now().timestamp_millis(),
             });
 
-            // Find claude path
-            let claude_path = find_claude_path().unwrap_or_else(|| "claude".to_string());
+            // Find pi agent harness binary
+            let pi_path = find_pi_path().unwrap_or_else(|| "pi".to_string());
 
-            // Build arguments using settings
-            // Note: prompt must be last as it's a positional argument
+            // Build pi arguments.
+            // pi --mode json -p streams AgentSessionEvents as JSONL on stdout.
+            // Prompt is a positional argument at the end.
             let mut args = vec![
+                "--mode".to_string(),
+                "json".to_string(),
                 "-p".to_string(),
-                "--output-format".to_string(),
-                "stream-json".to_string(),
-                "--verbose".to_string(),
-                "--dangerously-skip-permissions".to_string(),
+                "--no-session".to_string(),
             ];
 
-            // Add --chrome flag if enabled in settings
-            if settings.use_chrome {
-                args.push("--chrome".to_string());
-            }
-
-            // Add model from settings
+            // Model selection: support both bare ids ("claude-sonnet-5") and
+            // provider/id forms ("openai/gpt-5.2").
             args.push("--model".to_string());
             args.push(settings.model.clone());
 
-            // Add prompt at the end (positional argument)
+            // Tool allowlist. Research jobs need web/file tools; browser tools
+            // are optional and map to pi's browser/agent_browser tooling.
+            if settings.use_chrome {
+                args.push("--tools".to_string());
+                args.push(
+                    "read,bash,edit,write,grep,find,ls,browser_tabs,browser_tab_dom,browser_tab_screenshot,browser_click_element,browser_type_text,browser_picked_element,agent_browser"
+                        .to_string(),
+                );
+            } else {
+                args.push("--tools".to_string());
+                args.push("read,bash,edit,write,grep,find,ls".to_string());
+            }
+
+            // Prompt last (positional)
             args.push(prompt);
 
             // Debug: log the command being executed
             eprintln!(
                 "[job_queue] job_id={} Executing: {} {}",
                 job_id_clone,
-                claude_path,
+                pi_path,
                 args.join(" ")
             );
 
             // Spawn the process with kill_on_drop for safety
-            let mut child = match Command::new(&claude_path)
+            let mut child = match Command::new(&pi_path)
                 .args(&args)
                 .current_dir(&working_dir)
                 .stdout(Stdio::piped())
@@ -486,13 +496,16 @@ impl JobQueue {
                 Ok(c) => c,
                 Err(e) => {
                     eprintln!(
-                        "[job_queue] job_id={} Failed to spawn claude: {}",
+                        "[job_queue] job_id={} Failed to spawn pi: {}",
                         job_id_clone, e
                     );
                     if let Err(send_err) = on_event.send(StreamEvent {
                         job_id: job_id_clone.clone(),
                         event_type: "error".to_string(),
-                        content: format!("Failed to spawn claude: {}", e),
+                        content: format!(
+                            "Failed to spawn pi agent harness: {}. Install pi (`npm i -g @earendil-works/pi-coding-agent` or use PATH/PI_PATH).",
+                            e
+                        ),
                         timestamp: chrono::Utc::now().timestamp_millis(),
                     }) {
                         eprintln!(
@@ -509,7 +522,7 @@ impl JobQueue {
                     update_job_status(
                         "error",
                         None,
-                        Some(&format!("Failed to spawn claude: {}", e)),
+                        Some(&format!("Failed to spawn pi: {}", e)),
                     );
                     job_guard.defuse(); // Cleanup handled manually
                     on_complete(metadata, String::new(), false);
@@ -783,25 +796,27 @@ fn db_reset_entity_status(
     }
 }
 
-fn find_claude_path() -> Option<String> {
-    // Check environment variable first
-    if let Ok(path) = std::env::var("CLAUDE_PATH") {
-        if std::path::Path::new(&path).exists() {
-            return Some(path);
+fn find_pi_path() -> Option<String> {
+    // Check environment variable first (override for custom installs)
+    for key in &["PI_PATH", "PI_BIN"] {
+        if let Ok(path) = std::env::var(key) {
+            if std::path::Path::new(&path).exists() {
+                return Some(path);
+            }
         }
     }
 
-    // Use a login shell to find claude - this loads the user's profile and full PATH
+    // Use a login shell to find pi - this loads the user's profile and full PATH
     // Only use -l (login), not -i (interactive) to avoid extra output
     for shell in &["/bin/zsh", "/bin/bash"] {
         if let Ok(output) = std::process::Command::new(shell)
-            .args(["-lc", "which claude"])
+            .args(["-lc", "which pi"])
             .output()
         {
             let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
             let stderr = String::from_utf8_lossy(&output.stderr);
             eprintln!(
-                "[job_queue] {} -lc 'which claude': status={}, stdout='{}', stderr='{}'",
+                "[job_queue] {} -lc 'which pi': status={}, stdout='{}', stderr='{}'",
                 shell, output.status, stdout, stderr
             );
 
@@ -809,12 +824,28 @@ fn find_claude_path() -> Option<String> {
                 && !stdout.is_empty()
                 && std::path::Path::new(&stdout).exists()
             {
-                eprintln!("[job_queue] Found claude at: {}", stdout);
+                eprintln!("[job_queue] Found pi at: {}", stdout);
                 return Some(stdout);
             }
         }
     }
 
-    eprintln!("[job_queue] Could not find claude CLI");
+    // Common local install locations
+    let home = std::env::var("HOME").unwrap_or_default();
+    let candidates = [
+        format!("{}/.local/bin/pi", home),
+        format!("{}/.npm-global/bin/pi", home),
+        format!("{}/.bun/bin/pi", home),
+        "/usr/local/bin/pi".to_string(),
+        "/opt/homebrew/bin/pi".to_string(),
+    ];
+    for path in candidates {
+        if std::path::Path::new(&path).exists() {
+            eprintln!("[job_queue] Found pi at: {}", path);
+            return Some(path);
+        }
+    }
+
+    eprintln!("[job_queue] Could not find pi agent harness CLI");
     None
 }
