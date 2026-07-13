@@ -36,6 +36,12 @@
       "label": "Gemini 3 Flash",
       "icon": "lightning",
       "description": "Fast Google model via pi"
+    },
+    {
+      "value": "deepseek-v4-flash",
+      "label": "DeepSeek V4 Flash",
+      "icon": "lightning",
+      "description": "Fast 1M context model via DeepSeek / pi"
     }
   ]
 }

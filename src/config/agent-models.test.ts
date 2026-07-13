@@ -9,6 +9,7 @@ const EXPECTED_SUPPORTED_MODELS = [
   "claude-haiku-4-5",
   "openai/gpt-5.2",
   "google/gemini-3-flash",
+  "deepseek-v4-flash",
 ];
 
 describe("Agent model configuration", () => {
